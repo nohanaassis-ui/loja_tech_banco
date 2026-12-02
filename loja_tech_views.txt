@@ -1,0 +1,65 @@
+se loja_tech;
+
+create or replace view vw_catalogo_produtos as
+select
+    p.id_produto,
+    p.nome as produto,
+    c.nome as categoria,
+    p.preco,
+    p.estoque
+from produtos p
+inner join categorias c on c.id_categoria = p.id_categoria
+where p.ativo = true;
+
+select * from vw_catalogo_produtos where preco < 1000.00 order by preco asc;
+
+create or replace view vw_pedidos_clientes as
+select
+    pe.id_pedido,
+    c.nome as cliente,
+    c.email,
+    pe.data_pedido,
+    pe.status,
+    pe.valor_total
+from pedidos pe
+inner join clientes c on c.id_cliente = pe.id_cliente;
+
+select * from vw_pedidos_clientes where status = 'pendente';
+
+create or replace view vw_estoque_baixo as
+select
+    p.id_produto,
+    p.nome as produto,
+    c.nome as categoria,
+    p.estoque,
+    p.estoque_minimo,
+    (p.estoque_minimo - p.estoque) as deficit
+from produtos p
+inner join categorias c on c.id_categoria = p.id_categoria
+where p.ativo = true
+  and p.estoque <= p.estoque_minimo;
+
+select * from vw_estoque_baixo;
+
+create or replace view vw_resumo_cliente as
+select
+    c.id_cliente,
+    c.nome as cliente,
+    count(pe.id_pedido) as total_pedidos,
+    ifnull(sum(pe.valor_total), 0.00) as total_gasto
+from clientes c
+left join pedidos pe on pe.id_cliente = c.id_cliente and pe.status <> 'cancelado'
+group by c.id_cliente, c.nome;
+
+select * from vw_resumo_cliente order by total_gasto desc;
+
+create or replace view vw_clientes_publico as
+select
+    id_cliente,
+    nome,
+    email,
+    ativo,
+    criado_em
+from clientes;
+
+select * from vw_clientes_publico;
