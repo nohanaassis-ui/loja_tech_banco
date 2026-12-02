@@ -1,0 +1,164 @@
+use loja_tech;
+
+drop procedure if exists listar_categorias_ativas;
+delimiter //
+create procedure listar_categorias_ativas()
+begin
+    select id_categoria, nome, descricao
+    from categorias
+    where ativo = true
+    order by nome asc;
+end //
+delimiter ;
+
+call listar_categorias_ativas();
+
+drop procedure if exists buscar_pedidos_por_status;
+delimiter //
+create procedure buscar_pedidos_por_status(
+    in p_status varchar(20)
+)
+begin
+    select id_pedido, id_cliente, data_pedido, valor_total
+    from pedidos
+    where status = p_status;
+end //
+delimiter ;
+
+call buscar_pedidos_por_status('pendente');
+
+drop procedure if exists inserir_categoria;
+delimiter //
+create procedure inserir_categoria(
+    in p_nome varchar(100),
+    in p_descricao text
+)
+begin
+    insert into categorias (nome, descricao)
+    values (p_nome, p_descricao);
+end //
+delimiter ;
+
+call inserir_categoria('acessórios', 'cabos, adaptadores e suportes');
+select * from categorias;
+
+drop procedure if exists atualizar_telefone_cliente;
+delimiter //
+create procedure atualizar_telefone_cliente(
+    in p_id_cliente int,
+    in p_telefone varchar(15)
+)
+begin
+    update clientes
+    set telefone = p_telefone
+    where id_cliente = p_id_cliente;
+end //
+delimiter ;
+
+call atualizar_telefone_cliente(1, '11999998888');
+select id_cliente, nome, telefone from clientes where id_cliente = 1;
+
+drop procedure if exists contar_produtos_categoria;
+delimiter //
+create procedure contar_produtos_categoria(
+    in p_id_categoria int,
+    out p_total int
+)
+begin
+    select count(*) into p_total
+    from produtos
+    where id_categoria = p_id_categoria;
+end //
+delimiter ;
+
+call contar_produtos_categoria(3, @total);
+select @total as total_produtos;
+
+drop procedure if exists atualizar_preco_categoria;
+delimiter //
+create procedure atualizar_preco_categoria(
+    in p_id_categoria int,
+    in p_percentual decimal(5,2),
+    out p_qtd_alterados int,
+    out p_mensagem varchar(255)
+)
+begin
+    declare v_categoria_existe int default 0;
+    declare v_tipo_ajuste varchar(20);
+
+    set p_qtd_alterados = 0;
+
+    select count(*) into v_categoria_existe
+    from categorias
+    where id_categoria = p_id_categoria and ativo = true;
+
+    if v_categoria_existe = 0 then
+        set p_mensagem = 'erro: categoria não encontrada ou inativa.';
+    elseif p_percentual < -50.00 then
+        set p_mensagem = 'erro: o desconto máximo permitido é de 50%.';
+    elseif p_percentual > 100.00 then
+        set p_mensagem = 'erro: o aumento máximo permitido é de 100%.';
+    elseif p_percentual = 0 then
+        set p_mensagem = 'aviso: percentual 0% informado. nenhum preço alterado.';
+    else
+        update produtos
+        set preco = round(preco * (1 + (p_percentual / 100)), 2)
+        where id_categoria = p_id_categoria
+          and ativo = true;
+
+        set p_qtd_alterados = row_count();
+        set v_tipo_ajuste = if(p_percentual > 0, 'aumento', 'desconto');
+
+        insert into log_operacoes (tabela_afetada, operacao, descricao)
+        values (
+            'produtos',
+            'update',
+            concat(v_tipo_ajuste, ' de ', p_percentual, '% na categoria id ', p_id_categoria,
+                   ' (', p_qtd_alterados, ' produtos atualizados)')
+        );
+
+        set p_mensagem = concat('sucesso! ', p_qtd_alterados, ' produto(s) atualizado(s).');
+    end if;
+end //
+delimiter ;
+
+call atualizar_preco_categoria(3, 10.00, @qtd, @msg);
+select @qtd as produtos_alterados, @msg as mensagem;
+
+drop procedure if exists consultar_extrato_cliente;
+delimiter //
+create procedure consultar_extrato_cliente(
+    in p_id_cliente int
+)
+begin
+    declare v_cliente_existe int default 0;
+
+    select count(*) into v_cliente_existe
+    from clientes
+    where id_cliente = p_id_cliente;
+
+    if v_cliente_existe = 0 then
+        select concat('erro: cliente com id ', p_id_cliente, ' não encontrado.') as mensagem;
+    else
+        select nome, email, telefone, criado_em as data_cadastro
+        from clientes
+        where id_cliente = p_id_cliente;
+
+        select id_pedido as numero_pedido, data_pedido, status, valor_total
+        from pedidos
+        where id_cliente = p_id_cliente
+        order by data_pedido desc;
+
+        select
+            count(id_pedido) as total_pedidos,
+            ifnull(sum(valor_total), 0.00) as valor_total_gasto,
+            ifnull(round(avg(valor_total), 2), 0.00) as ticket_medio,
+            max(data_pedido) as ultimo_pedido
+        from pedidos
+        where id_cliente = p_id_cliente
+          and status <> 'cancelado';
+    end if;
+end //
+delimiter ;
+
+call consultar_extrato_cliente(1);
