@@ -58,7 +58,7 @@ delimiter ;
 call atualizar_telefone_cliente(1, '11999998888');
 select id_cliente, nome, telefone from clientes where id_cliente = 1;
 
-drop procedure if exists contar_produtos_categoria;
+drop procedure if exists contar_produtos_categoria; 
 delimiter //
 create procedure contar_produtos_categoria(
     in p_id_categoria int,
