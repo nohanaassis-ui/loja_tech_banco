@@ -1,4 +1,4 @@
-se loja_tech;
+use loja_tech;
 
 create or replace view vw_catalogo_produtos as
 select
